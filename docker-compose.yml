@@ -1,0 +1,30 @@
+services:
+
+  # One-shot migration runner — applies Alembic head before web boots.
+  migrations:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    command: ["/bin/sh", "-c", "uv run alembic upgrade head 2>&1; rc=$?; uv run alembic current 2>&1 | grep -q '(head)' && echo 'Migrations: DB is at head' && exit 0; exit $rc"]
+    restart: "no"
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s

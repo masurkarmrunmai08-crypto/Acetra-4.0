@@ -1,0 +1,38 @@
+FROM python:3.12-slim
+
+# System dependencies for image processing / OpenCV
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      libgl1 \
+      libglib2.0-0 \
+      libgomp1 \
+      curl \
+      procps \
+ && rm -rf /var/lib/apt/lists/*
+
+# Install uv
+RUN pip install --no-cache-dir uv
+
+WORKDIR /app
+
+# Copy dependency manifests first for layer caching
+COPY pyproject.toml uv.lock ./
+
+RUN uv sync --frozen --no-dev --python /usr/local/bin/python3
+
+# Copy application source
+COPY . .
+
+RUN addgroup --system acetra && adduser --system --ingroup acetra --home /home/acetra acetra \
+ && mkdir -p /app/logs && chown -R acetra:acetra /app/logs \
+ && chown -R acetra:acetra /app
+
+ENV UV_CACHE_DIR=/home/acetra/.cache/uv
+
+USER acetra
+
+# Worker module to run — set via docker-compose build args
+ARG WORKER_MODULE=workers.color_separation_worker
+ENV WORKER_MODULE=${WORKER_MODULE}
+
+CMD ["sh", "-c", "uv run python -m ${WORKER_MODULE}"]
